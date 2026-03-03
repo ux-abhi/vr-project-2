@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>VR First Aid Training - Minor Rear-End Collision</title>
+  <title>VR First Aid Training - Immersive Simulation</title>
   <style>
     *, *::before, *::after {
       margin: 0;
@@ -31,18 +31,22 @@
       height: 100%;
     }
 
-    /* Loading / Start Screen Overlay */
-    #loading-overlay {
+    /* ─── Common Overlay Base ─────────────────────────────── */
+    .overlay-screen {
       position: fixed;
       inset: 0;
       z-index: 1000;
-      background: linear-gradient(135deg, #0a0f1e 0%, #1a1a2e 50%, #16213e 100%);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
       padding: 2rem;
+    }
+
+    /* ─── Loading / Start Screen ─────────────────────────── */
+    #loading-overlay {
+      background: linear-gradient(135deg, #0a0f1e 0%, #1a1a2e 50%, #16213e 100%);
     }
 
     #loading-overlay .logo {
@@ -180,7 +184,358 @@
       color: #556;
     }
 
-    /* VRButton override styles */
+    /* ─── Game Mode Selection Screen ─────────────────────── */
+    #mode-selection-overlay {
+      background: linear-gradient(135deg, #0a0f1e 0%, #111828 50%, #16213e 100%);
+      display: none;
+    }
+
+    .mode-header {
+      margin-bottom: 0.5rem;
+    }
+
+    .mode-header .label {
+      font-size: 0.9rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: #556;
+      margin-bottom: 1rem;
+      display: block;
+    }
+
+    .mode-header h1 {
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      font-weight: 800;
+      background: linear-gradient(90deg, #ff4444, #ff8800);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 0.5rem;
+    }
+
+    .mode-header p {
+      color: #667788;
+      font-size: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .mode-divider {
+      width: 200px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(33, 150, 243, 0.3), transparent);
+      margin: 0 auto 2rem;
+    }
+
+    .mode-cards {
+      display: flex;
+      gap: 2rem;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 2rem;
+    }
+
+    .mode-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 2rem 2.5rem;
+      width: 280px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mode-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.3s;
+      border-radius: 16px;
+    }
+
+    .mode-card.single::before {
+      background: radial-gradient(ellipse at center, rgba(33, 150, 243, 0.1) 0%, transparent 70%);
+    }
+
+    .mode-card.duo::before {
+      background: radial-gradient(ellipse at center, rgba(255, 136, 0, 0.1) 0%, transparent 70%);
+    }
+
+    .mode-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .mode-card:hover::before {
+      opacity: 1;
+    }
+
+    .mode-card.single:hover {
+      border-color: rgba(33, 150, 243, 0.5);
+      box-shadow: 0 8px 30px rgba(33, 150, 243, 0.15);
+    }
+
+    .mode-card.duo:hover {
+      border-color: rgba(255, 136, 0, 0.5);
+      box-shadow: 0 8px 30px rgba(255, 136, 0, 0.15);
+    }
+
+    .mode-card .icon {
+      font-size: 2.5rem;
+      margin-bottom: 1rem;
+      display: block;
+    }
+
+    .mode-card .icon svg {
+      width: 64px;
+      height: 64px;
+    }
+
+    .mode-card h3 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+      color: #dde;
+    }
+
+    .mode-card.single:hover h3 { color: #4dc3ff; }
+    .mode-card.duo:hover h3 { color: #ffaa44; }
+
+    .mode-card p {
+      font-size: 0.85rem;
+      color: #778;
+      line-height: 1.5;
+      margin-bottom: 1.2rem;
+    }
+
+    .mode-card .tag {
+      display: inline-block;
+      padding: 0.3em 0.8em;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .mode-card.single .tag {
+      background: rgba(33, 150, 243, 0.15);
+      color: #4dc3ff;
+    }
+
+    .mode-card.duo .tag {
+      background: rgba(255, 136, 0, 0.15);
+      color: #ffaa44;
+    }
+
+    .mode-footer {
+      color: #445;
+      font-size: 0.8rem;
+    }
+
+    /* ─── Invite Link Panel ──────────────────────────────── */
+    #invite-panel {
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(20px);
+      display: none;
+    }
+
+    .invite-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 136, 0, 0.3);
+      border-radius: 16px;
+      padding: 2.5rem;
+      max-width: 520px;
+      width: 90%;
+    }
+
+    .invite-box .header-label {
+      font-size: 0.8rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #667788;
+      margin-bottom: 0.8rem;
+    }
+
+    .invite-box h2 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, #ff8800, #ff4444);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 1.5rem;
+    }
+
+    .invite-link-box {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 0.8rem 1rem;
+      margin-bottom: 1.2rem;
+      word-break: break-all;
+      font-family: 'Courier New', monospace;
+      font-size: 0.85rem;
+      color: #aabbcc;
+      user-select: all;
+    }
+
+    .invite-btn {
+      border: none;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 0.75rem 2rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.03em;
+      width: 100%;
+      margin-bottom: 0.8rem;
+    }
+
+    #copy-link-btn {
+      background: linear-gradient(135deg, #2196f3, #00aaff);
+    }
+
+    #copy-link-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(33, 150, 243, 0.3);
+    }
+
+    #start-duo-btn {
+      background: linear-gradient(135deg, #4caf50, #66bb6a);
+      display: none;
+    }
+
+    #start-duo-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(76, 175, 80, 0.3);
+    }
+
+    .invite-status {
+      margin-top: 1rem;
+      padding: 1rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.9rem;
+      color: #ff9800;
+    }
+
+    .invite-status .waiting-dots::after {
+      content: '';
+      animation: dots 1.5s steps(4, end) infinite;
+    }
+
+    @keyframes dots {
+      0%, 20% { content: ''; }
+      40% { content: '.'; }
+      60% { content: '..'; }
+      80%, 100% { content: '...'; }
+    }
+
+    .pulse-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff9800;
+      margin-right: 8px;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    .pulse-dot.green {
+      background: #4caf50;
+      animation: pulse-green 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; transform: scale(0.8); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+
+    @keyframes pulse-green {
+      0%, 100% { opacity: 0.6; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+
+    /* ─── Join Waiting Panel ─────────────────────────────── */
+    #join-waiting-panel {
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(20px);
+      display: none;
+    }
+
+    .join-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(76, 175, 80, 0.3);
+      border-radius: 16px;
+      padding: 2.5rem;
+      max-width: 420px;
+      width: 90%;
+      text-align: center;
+    }
+
+    .join-box h2 {
+      color: #4caf50;
+      font-size: 1.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .join-box p {
+      color: #889;
+      font-size: 0.9rem;
+      line-height: 1.6;
+    }
+
+    /* ─── Multiplayer Error Panel ────────────────────────── */
+    #multiplayer-error {
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(20px);
+      display: none;
+    }
+
+    .error-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(244, 67, 54, 0.3);
+      border-radius: 16px;
+      padding: 2.5rem;
+      max-width: 420px;
+      width: 90%;
+      text-align: center;
+    }
+
+    .error-box h2 {
+      color: #f44336;
+      font-size: 1.3rem;
+      margin-bottom: 1rem;
+    }
+
+    .error-box p {
+      color: #889;
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+
+    #fallback-single-btn {
+      background: linear-gradient(135deg, #2196f3, #00aaff);
+      border: none;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 0.75rem 2rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    #fallback-single-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(33, 150, 243, 0.3);
+    }
+
+    /* ─── VR Button Override ─────────────────────────────── */
     #VRButton {
       position: fixed !important;
       bottom: 20px !important;
@@ -188,7 +543,7 @@
       transform: translateX(-50%) !important;
     }
 
-    /* Desktop instructions overlay (hidden in VR) */
+    /* ─── Desktop Controls Hint ──────────────────────────── */
     #desktop-controls-hint {
       position: fixed;
       bottom: 20px;
@@ -201,6 +556,7 @@
       color: #889;
       pointer-events: none;
       border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(8px);
     }
 
     #desktop-controls-hint kbd {
@@ -212,6 +568,36 @@
       font-family: monospace;
       font-size: 0.7rem;
       color: #bbb;
+    }
+
+    /* ─── Game Mode Badge ────────────────────────────────── */
+    #game-mode-badge {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 0.7rem;
+      color: #aab;
+      pointer-events: none;
+      backdrop-filter: blur(8px);
+      display: none;
+    }
+
+    #game-mode-badge .dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 6px;
+      background: #4caf50;
+    }
+
+    #game-mode-badge.duo .dot {
+      background: #ff8800;
     }
   </style>
 
@@ -231,6 +617,9 @@
   }
   </script>
 
+  <!-- Socket.io Client (for multiplayer) -->
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+
   <!-- ES Module Shims for older browsers -->
   <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
 
@@ -246,8 +635,8 @@
 <body>
   <div id="app"></div>
 
-  <!-- Loading / Start Screen -->
-  <div id="loading-overlay">
+  <!-- ─── Loading / Start Screen ─────────────────────────── -->
+  <div id="loading-overlay" class="overlay-screen">
     <div class="logo">WebXR Training Simulation</div>
     <h1>VR First Aid Training</h1>
     <p class="subtitle">Learn the Chain of Rescue in an immersive virtual environment</p>
@@ -256,7 +645,7 @@
       <h3>Scenario Briefing</h3>
       <p>
         <span class="tag">Easy Level</span>
-        <span class="tag orange">Single Player</span>
+        <span class="tag orange">Road Accident</span>
       </p>
       <p style="margin-top: 0.8rem;">
         A <strong>minor rear-end collision</strong> has occurred on an urban road in broad daylight.
@@ -288,7 +677,92 @@
     <p class="vr-note">VR headset detected? Click "Enter VR" after starting.</p>
   </div>
 
-  <!-- Desktop controls hint (visible during gameplay) -->
+  <!-- ─── Game Mode Selection Screen ─────────────────────── -->
+  <div id="mode-selection-overlay" class="overlay-screen">
+    <div class="mode-header">
+      <span class="label">Select Mode</span>
+      <h1>Game Mode</h1>
+      <p>Choose how you want to train</p>
+    </div>
+
+    <div class="mode-divider"></div>
+
+    <div class="mode-cards">
+      <!-- Single Player Card -->
+      <div class="mode-card single" id="single-player-btn">
+        <div class="icon">
+          <svg viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="20" r="10" fill="#4dc3ff" opacity="0.8"/>
+            <path d="M16 52c0-8.8 7.2-16 16-16s16 7.2 16 16" stroke="#4dc3ff" stroke-width="3" fill="rgba(33,150,243,0.1)" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h3>Single Player</h3>
+        <p>Train solo at your own pace. Practice the Chain of Rescue without pressure.</p>
+        <span class="tag">Start Training</span>
+      </div>
+
+      <!-- Duo Player Card -->
+      <div class="mode-card duo" id="duo-player-btn">
+        <div class="icon">
+          <svg viewBox="0 0 64 64" fill="none">
+            <circle cx="22" cy="20" r="8" fill="#ffaa44" opacity="0.8"/>
+            <circle cx="42" cy="20" r="8" fill="#ff6644" opacity="0.8"/>
+            <path d="M8 52c0-7.7 6.3-14 14-14s14 6.3 14 14" stroke="#ffaa44" stroke-width="2.5" fill="rgba(255,136,0,0.08)" stroke-linecap="round"/>
+            <path d="M28 52c0-7.7 6.3-14 14-14s14 6.3 14 14" stroke="#ff6644" stroke-width="2.5" fill="rgba(255,68,68,0.08)" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h3>Duo Player</h3>
+        <p>Invite a partner for co-op training. Practice together in real time.</p>
+        <span class="tag">Create Room</span>
+      </div>
+    </div>
+
+    <p class="mode-footer">VR First Aid Training Simulation</p>
+  </div>
+
+  <!-- ─── Invite Link Panel (Duo Host) ──────────────────── -->
+  <div id="invite-panel" class="overlay-screen">
+    <div class="invite-box">
+      <div class="header-label">D U O &nbsp; M O D E</div>
+      <h2>Invitation Link</h2>
+      <div class="invite-link-box" id="invite-link"></div>
+      <button class="invite-btn" id="copy-link-btn">Copy Invite Link</button>
+      <button class="invite-btn" id="start-duo-btn">Start Duo Training</button>
+      <div class="invite-status" id="invite-status">
+        <span class="pulse-dot"></span>
+        <span>Waiting for partner to join<span class="waiting-dots"></span></span>
+      </div>
+      <p style="margin-top:1rem; font-size:0.8rem; color:#556;">Share the link above with your training partner</p>
+    </div>
+  </div>
+
+  <!-- ─── Join Waiting Panel (Duo Guest) ─────────────────── -->
+  <div id="join-waiting-panel" class="overlay-screen">
+    <div class="join-box">
+      <h2>Joined Room</h2>
+      <p>
+        <span class="pulse-dot green"></span>
+        Connected! Waiting for host to start the session...
+      </p>
+    </div>
+  </div>
+
+  <!-- ─── Multiplayer Error Panel ────────────────────────── -->
+  <div id="multiplayer-error" class="overlay-screen">
+    <div class="error-box">
+      <h2>Connection Error</h2>
+      <p id="error-message">Could not connect to the multiplayer server.</p>
+      <button id="fallback-single-btn">Continue as Single Player</button>
+    </div>
+  </div>
+
+  <!-- ─── Game Mode Badge (in-game) ──────────────────────── -->
+  <div id="game-mode-badge">
+    <span class="dot"></span>
+    <span id="badge-text">Single Player</span>
+  </div>
+
+  <!-- ─── Desktop Controls Hint ──────────────────────────── -->
   <div id="desktop-controls-hint">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move &nbsp;|&nbsp;
     <kbd>Right-drag</kbd> Look &nbsp;|&nbsp;
