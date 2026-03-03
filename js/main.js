@@ -6,6 +6,7 @@ import { SceneManager } from './core/SceneManager.js';
 import { InputManager } from './core/InputManager.js';
 import { StateManager } from './core/StateManager.js';
 import { AudioManager } from './core/AudioManager.js';
+import { NetworkManager } from './core/NetworkManager.js';
 
 // World
 import { Environment } from './world/Environment.js';
@@ -29,30 +30,219 @@ import { ScoreScreen } from './ui/ScoreScreen.js';
 import { HUDOverlay } from './ui/HUDOverlay.js';
 import { FailScreen } from './ui/FailScreen.js';
 
+// Effects
+import { ParticleSystem } from './effects/ParticleSystem.js';
+
 class FirstAidVRApp {
   constructor() {
     this.container = document.getElementById('app');
     this.initialized = false;
+    this.gameMode = 'single'; // 'single' or 'duo'
+    this.networkManager = null;
 
-    // Wait for user interaction to start (audio policy)
+    // Check for room ID in URL (joining via invite link)
+    this.joinRoomId = NetworkManager.getRoomIdFromURL();
+
+    // Set up start button and mode selection
     this.startButton = document.getElementById('start-button');
-    this.startButton.addEventListener('click', () => this._startApp());
+    this.modeSelectionOverlay = document.getElementById('mode-selection-overlay');
+
+    this.startButton.addEventListener('click', () => this._showModeSelection());
+
+    // If joining via link, skip mode selection
+    if (this.joinRoomId) {
+      this.startButton.textContent = 'Join Duo Training';
+      this.startButton.addEventListener('click', () => {}, { once: true });
+    }
   }
 
-  _startApp() {
-    // Hide loading overlay
+  _showModeSelection() {
+    // If joining via invite link, go straight to duo mode
+    if (this.joinRoomId) {
+      document.getElementById('loading-overlay').style.display = 'none';
+      this._selectMode('duo-join');
+      return;
+    }
+
+    // Show the mode selection screen
     document.getElementById('loading-overlay').style.display = 'none';
-    this.startButton = null;
 
-    this._init();
-    this._buildWorld();
-    this._setupItems();
-    this._setupUI();
-    this._setupSystems();
-    this._setupGameLogic();
-    this._startRenderLoop();
+    const overlay = document.getElementById('mode-selection-overlay');
+    overlay.style.display = 'flex';
 
-    this.initialized = true;
+    // Button handlers
+    document.getElementById('single-player-btn').addEventListener('click', () => {
+      overlay.style.display = 'none';
+      this._selectMode('single');
+    });
+
+    document.getElementById('duo-player-btn').addEventListener('click', () => {
+      overlay.style.display = 'none';
+      this._selectMode('duo');
+    });
+  }
+
+  async _selectMode(mode) {
+    if (mode === 'single') {
+      this.gameMode = 'single';
+      this._init();
+      this._buildWorld();
+      this._setupItems();
+      this._setupUI();
+      this._setupSystems();
+      this._setupGameLogic();
+      this._startRenderLoop();
+      this.initialized = true;
+
+      // Start game
+      setTimeout(() => {
+        this.stateManager.transition(CONFIG.STATES.VEST_PICKUP);
+      }, 500);
+    } else if (mode === 'duo' || mode === 'duo-join') {
+      this.gameMode = 'duo';
+      this._init();
+      this._buildWorld();
+      this._setupItems();
+      this._setupUI();
+      this._setupSystems();
+      this._startRenderLoop();
+
+      // Initialize networking
+      await this._setupMultiplayer(mode === 'duo-join');
+    }
+  }
+
+  async _setupMultiplayer(isJoining) {
+    const scene = this.sceneManager.scene;
+    const rig = this.sceneManager.cameraRig;
+
+    this.networkManager = new NetworkManager(scene, rig);
+
+    try {
+      // Connect to server
+      const serverUrl = window.location.origin;
+      await this.networkManager.connect(serverUrl);
+
+      if (isJoining && this.joinRoomId) {
+        // Joining via invite link
+        const result = await this.networkManager.joinRoom(this.joinRoomId, 'Player 2');
+
+        // Notify the game is ready
+        this.networkManager.on('game-started', () => {
+          this._setupGameLogic();
+          setTimeout(() => {
+            this.stateManager.transition(CONFIG.STATES.VEST_PICKUP);
+          }, 500);
+        });
+
+        // Show waiting overlay
+        this._showJoinWaiting();
+      } else {
+        // Creating a new room
+        const result = await this.networkManager.createRoom('Player 1');
+        const roomId = result.roomId;
+
+        // Show invite link panel
+        this._showInvitePanel(roomId);
+
+        // Wait for partner
+        this.networkManager.on('player-joined', (data) => {
+          this._onPartnerJoined(data);
+        });
+      }
+
+      // Set up multiplayer state sync
+      this._setupMultiplayerSync();
+
+    } catch (err) {
+      console.error('Multiplayer setup failed:', err);
+      // Fallback to single player
+      this._showMultiplayerError(err.message);
+    }
+  }
+
+  _showInvitePanel(roomId) {
+    const panel = document.getElementById('invite-panel');
+    const linkEl = document.getElementById('invite-link');
+    const link = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
+    linkEl.textContent = link;
+    linkEl.dataset.link = link;
+    panel.style.display = 'flex';
+
+    document.getElementById('copy-link-btn').addEventListener('click', () => {
+      navigator.clipboard.writeText(link).catch(() => {
+        const input = document.createElement('input');
+        input.value = link;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+      });
+      const btn = document.getElementById('copy-link-btn');
+      btn.textContent = 'Copied!';
+      btn.style.background = 'linear-gradient(135deg, #4caf50, #66bb6a)';
+      setTimeout(() => {
+        btn.textContent = 'Copy Invite Link';
+        btn.style.background = '';
+      }, 2000);
+    });
+  }
+
+  _showJoinWaiting() {
+    const panel = document.getElementById('join-waiting-panel');
+    panel.style.display = 'flex';
+  }
+
+  _onPartnerJoined(data) {
+    // Update invite panel to show connected state
+    const panel = document.getElementById('invite-panel');
+    const statusEl = document.getElementById('invite-status');
+    statusEl.innerHTML = `<span style="color: #4caf50; font-weight: bold;">Partner Connected!</span><br><span style="color: #88bbaa;">${data.player.name}</span>`;
+
+    // Show start button
+    const startBtn = document.getElementById('start-duo-btn');
+    startBtn.style.display = 'block';
+    startBtn.addEventListener('click', async () => {
+      panel.style.display = 'none';
+      await this.networkManager.startGame();
+      this._setupGameLogic();
+      setTimeout(() => {
+        this.stateManager.transition(CONFIG.STATES.VEST_PICKUP);
+      }, 500);
+    });
+  }
+
+  _showMultiplayerError(message) {
+    const overlay = document.getElementById('multiplayer-error');
+    overlay.style.display = 'flex';
+    document.getElementById('error-message').textContent = message || 'Could not connect to server.';
+    document.getElementById('fallback-single-btn').addEventListener('click', () => {
+      overlay.style.display = 'none';
+      this._setupGameLogic();
+      setTimeout(() => {
+        this.stateManager.transition(CONFIG.STATES.VEST_PICKUP);
+      }, 500);
+    });
+  }
+
+  _setupMultiplayerSync() {
+    if (!this.networkManager) return;
+
+    // Sync game state changes
+    this.networkManager.on('game-state-changed', (data) => {
+      if (data.state) {
+        console.log(`Remote player state: ${data.state}`);
+      }
+    });
+
+    // Sync item interactions
+    this.networkManager.on('item-interacted', (data) => {
+      console.log(`Remote player interacted with: ${data.item}`);
+    });
+
+    this.networkManager.on('player-left', () => {
+      console.log('Partner disconnected');
+    });
   }
 
   _init() {
@@ -64,6 +254,9 @@ class FirstAidVRApp {
 
     // Scoring
     this.scoringSystem = new ScoringSystem(this.stateManager);
+
+    // Particle effects
+    this.particleSystem = new ParticleSystem(this.sceneManager.scene);
 
     // Set player start position
     const start = CONFIG.PLAYER_START;
@@ -135,10 +328,8 @@ class FirstAidVRApp {
 
     // Handle select events
     this.inputManager.onSelect((controller, index) => {
-      // Try interaction first
       const handled = this.interaction.handleSelect();
       if (!handled) {
-        // If not handled by interaction, try teleportation (VR)
         this.locomotion.executeTeleport();
       }
     });
@@ -176,23 +367,22 @@ class FirstAidVRApp {
       if (newState === CONFIG.STATES.FAIL) {
         this.failScreen.show();
       }
+
+      // Sync state to multiplayer
+      if (this.networkManager && this.networkManager.connected) {
+        this.networkManager.sendGameStateChange({ state: newState });
+      }
     });
 
-    // Start the game in INTRO state, then transition to VEST_PICKUP
-    // (In this version, we auto-start after the loading screen click)
-    setTimeout(() => {
-      sm.transition(CONFIG.STATES.VEST_PICKUP);
-    }, 500);
+    this.initialized = true;
   }
 
   _checkFailState() {
     const sm = this.stateManager;
 
-    // Don't check during fail screen, completed, or if triangle already placed
     if (sm.isState(CONFIG.STATES.FAIL, CONFIG.STATES.COMPLETE, CONFIG.STATES.INTRO)) return;
     if (sm.isTrianglePlacedOrLater()) return;
 
-    // Check proximity to victim
     const playerPos = this.sceneManager.cameraRig.position;
     const victimPos = this.victim.getPosition();
     const dist = new THREE.Vector2(
@@ -244,7 +434,10 @@ class FirstAidVRApp {
       this.inputManager.update(dt);
       this.locomotion.update(dt);
       this.interaction.update(dt);
-      this.arrowGuide.update(dt);
+
+      if (this.arrowGuide) {
+        this.arrowGuide.update(dt);
+      }
 
       // Update world
       this.vehicles.update(elapsed);
@@ -261,13 +454,26 @@ class FirstAidVRApp {
       this.scoreScreen.update(dt);
       this.failScreen.update(dt);
 
-      // Game logic checks
-      this._checkFailState();
-      this._checkTrianglePlacement();
-      this._checkVictimApproach();
+      // Update particle effects
+      this.particleSystem.update(dt, elapsed);
 
-      // Render
-      renderer.render(this.sceneManager.scene, this.sceneManager.camera);
+      // Update network (send position, update remote players)
+      if (this.networkManager) {
+        this.networkManager.sendPlayerUpdate({
+          currentState: this.stateManager.currentState,
+        });
+        this.networkManager.update(dt);
+      }
+
+      // Game logic checks (only when game is initialized with game logic)
+      if (this.initialized) {
+        this._checkFailState();
+        this._checkTrianglePlacement();
+        this._checkVictimApproach();
+      }
+
+      // Render with post-processing
+      this.sceneManager.render(elapsed);
     });
   }
 }
